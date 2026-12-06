@@ -1,8 +1,10 @@
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -47,6 +49,17 @@ def _resolve_default_path(env_key: str, filename: str, docker_default: str) -> s
 _load_dotenv_if_present()
 
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
+
+
+def _parse_allowed_hosts(raw: str) -> frozenset[str]:
+    return frozenset(h.strip().lower() for h in raw.split(",") if h.strip())
+
+
+# /predict-url chỉ tải ảnh https từ các host này (phân tách bằng dấu phẩy) để chống SSRF
+ALLOWED_URL_HOSTS = _parse_allowed_hosts(os.getenv("AI_ALLOWED_URL_HOSTS", "res.cloudinary.com"))
+# Timeout cho từng thao tác mạng (kết nối/đọc) và tổng thời gian tải một ảnh
+FETCH_TIMEOUT_SECONDS = float(os.getenv("AI_FETCH_TIMEOUT_SECONDS", "10"))
+FETCH_TOTAL_TIMEOUT_SECONDS = float(os.getenv("AI_FETCH_TOTAL_TIMEOUT_SECONDS", "20"))
 
 state: dict[str, Any] = {
     "session": None,
@@ -147,11 +160,53 @@ async def predict_file(file: UploadFile = File(...)) -> dict[str, Any]:
 
 @app.post("/predict-url")
 async def predict_url(payload: PredictUrlRequest) -> dict[str, Any]:
+    url = _validate_image_url(str(payload.imageUrl))
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=10.0) as client:
-            resp = await client.get(str(payload.imageUrl))
-            resp.raise_for_status()
-            image_bytes = resp.content
+        image_bytes = await asyncio.wait_for(_fetch_image_bytes(url), timeout=FETCH_TOTAL_TIMEOUT_SECONDS)
+    except HTTPException:
+        raise
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to fetch imageUrl: {exc}") from exc
+        # Không trả chi tiết lỗi nội bộ cho client (tránh lộ thông tin mạng nội bộ)
+        logger.warning("Failed to fetch imageUrl host=%s: %r", urlsplit(url).hostname, exc)
+        raise HTTPException(status_code=400, detail="Failed to fetch imageUrl") from exc
     return _run_inference(image_bytes)
+
+
+def _validate_image_url(url: str) -> str:
+    """Chỉ cho phép https tới các host trong danh sách cho phép (chống SSRF)."""
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="imageUrl is not allowed") from exc
+    host = (parsed.hostname or "").lower()
+    if (
+        parsed.scheme.lower() != "https"
+        or not host
+        or host not in ALLOWED_URL_HOSTS
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in (None, 443)
+    ):
+        raise HTTPException(status_code=400, detail="imageUrl is not allowed")
+    return url
+
+
+async def _fetch_image_bytes(url: str) -> bytes:
+    """Tải ảnh: không theo redirect, không dùng proxy từ biến môi trường, giới hạn dung lượng tải về."""
+    timeout = httpx.Timeout(FETCH_TIMEOUT_SECONDS)
+    async with httpx.AsyncClient(follow_redirects=False, timeout=timeout, trust_env=False) as client:
+        async with client.stream("GET", url) as resp:
+            if resp.status_code != 200:
+                raise HTTPException(status_code=400, detail=f"Failed to fetch imageUrl (HTTP {resp.status_code})")
+            content_length = resp.headers.get("content-length")
+            if content_length and content_length.isdigit() and int(content_length) > MAX_IMAGE_BYTES:
+                raise HTTPException(status_code=400, detail="Image exceeds 15MB limit")
+            buffer = bytearray()
+            async for chunk in resp.aiter_bytes():
+                buffer.extend(chunk)
+                if len(buffer) > MAX_IMAGE_BYTES:
+                    raise HTTPException(status_code=400, detail="Image exceeds 15MB limit")
+            if not buffer:
+                raise HTTPException(status_code=400, detail="Fetched image is empty")
+            return bytes(buffer)
