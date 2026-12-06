@@ -1,0 +1,3 @@
+# Mô hình tải về (thư mục local, cache Hugging Face) không đẩy lên Git
+*
+!.gitignore

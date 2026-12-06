@@ -1,0 +1,7 @@
+# Chỉ áp dụng cho Dockerfile.recommend: chỉ gửi những gì container recommend cần.
+*
+!requirements-recommend.txt
+!app/__init__.py
+!app/recommend/
+app/recommend/.env
+**/__pycache__

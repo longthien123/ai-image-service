@@ -1,0 +1,33 @@
+# Container riêng cho chức năng gợi ý (ai-recommend-service). Build từ thư mục gốc repo:
+#   docker build -f Dockerfile.recommend -t auctionaisystem/ai-recommend-service .
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-recommend.txt .
+# Cài torch bản CPU trước để sentence-transformers không kéo bản CUDA (vài GB).
+RUN pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements-recommend.txt
+
+ENV HF_HOME=/app/models/recommend/hf-cache \
+    AI_EMB_MODEL=intfloat/multilingual-e5-small \
+    AI_EMB_MODEL_PATH=/app/models/recommend/multilingual-e5-small \
+    AI_MAX_TEXT_CHARS=1500 \
+    AI_MAX_BATCH=64
+
+# Tải sẵn mô hình lúc build để container chạy được không cần mạng.
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/multilingual-e5-small')"
+
+# Chỉ chép package recommend (không kèm code chức năng image).
+COPY app/__init__.py ./app/__init__.py
+COPY app/recommend ./app/recommend
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD curl -fsS http://localhost:8000/health || exit 1
+
+CMD ["uvicorn", "app.recommend.main:app", "--host", "0.0.0.0", "--port", "8000"]
