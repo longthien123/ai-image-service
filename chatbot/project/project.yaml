@@ -1,0 +1,66 @@
+# Cấu hình cho MỘT dự án. Copy thư mục project/ sang dự án khác và sửa file này.
+# Giá trị ${VAR} / ${VAR:-mặc định} được lấy từ biến môi trường (.env).
+
+project:
+  id: website-mau
+  assistant_name: Trợ lý Website Mẫu
+  organization: Website Mẫu
+  doc_topics: đăng ký và đăng nhập tài khoản, quên mật khẩu, xóa tài khoản, hỗ trợ khách hàng, điều khoản sử dụng, hoàn tiền, hành vi bị cấm, giới hạn trách nhiệm pháp lý, bồi thường
+  doc_keywords: [tài khoản, đăng nhập, đăng ký, mật khẩu, hoàn tiền, website mẫu, điều khoản sử dụng]
+  legal_disclaimer: >-
+    Thông tin pháp luật chỉ mang tính tham khảo, chưa được đối chiếu với văn bản gốc
+    và không thay thế tư vấn của luật sư.
+
+llm:
+  provider: viettel
+  base_url: ${LLM_BASE_URL}
+  model: ${LLM_MODEL}
+  api_key: ${LLM_API_KEY}
+  timeout_seconds: ${LLM_TIMEOUT_SECONDS:-30}
+  max_tokens: 1024
+  temperature: 0
+  json_mode: ${LLM_JSON_MODE:-true}   # false nếu endpoint không hỗ trợ response_format
+  # pricing: { input_per_million: 0, output_per_million: 0, currency: VND }
+
+embedding:
+  provider: ${EMBEDDING_PROVIDER:-e5-onnx}         # e5-onnx | api | hashing (chỉ để test)
+  model_dir: ${MODELS_DIR:-/models}/multilingual-e5-small
+  onnx_file: ${EMBEDDING_ONNX_FILE:-model_qint8_avx512_vnni.onnx}
+  dim: 384
+
+guardrails:
+  injection_model_dir: ${MODELS_DIR:-/models}/deberta-v3-base-prompt-injection-v2
+  injection_threshold: 0.5
+  require_model: ${GUARDRAIL_REQUIRE_MODEL:-false}
+  max_input_chars: 2000
+
+retrieval: { top_k: 5, dense_candidates: 30, chunk_max_chars: 1200, chunk_overlap: 150 }
+grounding: { mode: hybrid, semantic_threshold: 0.88, overlap_threshold: 0.6 }
+router:    { use_llm: true, docs_threshold: 0.88, docs_floor: 0.85 }
+
+store:
+  backend: ${STORE_BACKEND:-memory}                # memory | pgvector
+  dsn: ${DATABASE_URL:-}
+  table: website_mau_chunks
+
+cache:
+  backend: ${CACHE_BACKEND:-memory}                # none | memory | valkey
+  url: ${VALKEY_URL:-redis://localhost:6379/0}
+  ttl_docs_seconds: 3600
+  ttl_legal_seconds: 600
+  max_distance: 0.08
+  user_scoped: false                               # true nếu câu trả lời phụ thuộc từng người dùng
+  hmac_secret: ${CACHE_HMAC_SECRET:-change-me}
+
+ratelimit:
+  backend: ${RATELIMIT_BACKEND:-memory}            # memory | valkey | none
+  per_minute: 10
+  cooldown_seconds: 2
+
+documents:
+  dir: ./docs
+  auto_ingest: true
+
+# Ghi đè prompt mặc định (tùy chọn):
+# prompts:
+#   docs_system: prompts/docs_system.md
