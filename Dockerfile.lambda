@@ -1,0 +1,37 @@
+# AI Image Check chạy trên AWS Lambda (container image, arm64) qua Lambda Web Adapter.
+# Giữ nguyên app FastAPI, không cần viết handler Lambda. Dockerfile cũ (chạy container thường) không đổi.
+#
+# Build & push (từ bất kỳ đâu, context là thư mục repo này):
+#   docker buildx build --platform linux/arm64 --provenance=false -f Dockerfile.lambda \
+#     -t <ACCOUNT_ID>.dkr.ecr.ap-southeast-1.amazonaws.com/auctionhub/ai-image:v1 --push .
+# Build context được lọc bởi Dockerfile.lambda.dockerignore.
+FROM public.ecr.aws/docker/library/python:3.11-slim
+
+# Lambda Web Adapter: chạy như Lambda extension, chuyển event Lambda thành HTTP tới uvicorn.
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
+
+WORKDIR /app
+
+COPY requirements.txt .
+# onnxruntime 1.20.x bị crash trên Lambda arm64 (không đọc được /sys/devices/system/cpu: "Error in cpuinfo"
+# -> "Attempt to use DefaultLogger but none has been registered"). Chỉ bản Lambda dùng onnxruntime mới hơn.
+ARG ONNXRUNTIME_VERSION=1.32.0
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir "onnxruntime==${ONNXRUNTIME_VERSION}"
+
+COPY app/__init__.py app/main.py app/model_loader.py app/predictor.py ./app/
+
+# Đóng gói sẵn model vào image để cold start không phải tải model qua mạng.
+COPY models/onnx/ /app/models/
+
+ENV AI_MODEL_PATH=/app/models/legacy_xception_ai_detector.onnx \
+    AI_PREPROCESS_CONFIG_PATH=/app/models/preprocess_config.json \
+    AI_THRESHOLD=0.85 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    AWS_LWA_PORT=8000 \
+    AWS_LWA_READINESS_CHECK_PATH=/health
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

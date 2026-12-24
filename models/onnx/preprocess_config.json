@@ -1,0 +1,22 @@
+{
+  "model_name": "legacy_xception",
+  "model_version": "legacy_xception_v1.0",
+  "input_size": 299,
+  "resize_shorter_side": 341,
+  "interpolation": "bicubic",
+  "mean": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "std": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "output": "logits (sigmoid -> xác suất Fake)",
+  "label_map": {
+    "0": "Real",
+    "1": "Fake(AI)"
+  }
+}

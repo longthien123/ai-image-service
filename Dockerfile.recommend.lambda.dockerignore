@@ -1,0 +1,7 @@
+# Chỉ áp dụng cho Dockerfile.recommend.lambda: chỉ gửi những gì image AI Recommend cần.
+*
+!requirements-recommend.txt
+!app/__init__.py
+!app/recommend/
+app/recommend/.env
+**/__pycache__

@@ -1,0 +1,47 @@
+# AI Recommend (embedding cho "Phiên tương tự") chạy trên AWS Lambda (container image, arm64) qua Lambda Web Adapter.
+# Dockerfile.recommend cũ (chạy container thường) không đổi.
+#
+# Build & push (context là thư mục repo này):
+#   docker buildx build --platform linux/arm64 --provenance=false -f Dockerfile.recommend.lambda \
+#     -t <ACCOUNT_ID>.dkr.ecr.ap-southeast-1.amazonaws.com/auctionhub/ai-recommend:v1 --push .
+# Build context được lọc bởi Dockerfile.recommend.lambda.dockerignore.
+FROM public.ecr.aws/docker/library/python:3.11-slim
+
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
+
+WORKDIR /app
+
+COPY requirements-recommend.txt .
+# Cài torch bản CPU trước để sentence-transformers không kéo bản CUDA (vài GB).
+RUN pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements-recommend.txt
+
+# Tải model lúc build rồi lưu ra thư mục cố định trong image.
+# Lúc chạy nạp từ thư mục này, không cần mạng (filesystem của Lambda là read-only, chỉ /tmp ghi được).
+ENV AI_EMB_MODEL=intfloat/multilingual-e5-small \
+    AI_EMB_MODEL_PATH=/app/models/recommend/multilingual-e5-small
+# Lambda chạy container bằng user thường (không phải root): model.safetensors được lưu với quyền 0600 nên phải mở quyền đọc,
+# nếu không sẽ lỗi "No such file or directory: .../model.safetensors". chmod nằm chung RUN để không nhân đôi layer ~470 MB.
+RUN HF_HOME=/tmp/hf-build python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/multilingual-e5-small').save('/app/models/recommend/multilingual-e5-small')" \
+    && rm -rf /tmp/hf-build \
+    && chmod -R a+rX /app/models
+
+# Chỉ chép package recommend (không kèm code chức năng image).
+COPY app/__init__.py ./app/__init__.py
+COPY app/recommend ./app/recommend
+
+ENV AI_MAX_TEXT_CHARS=1500 \
+    AI_MAX_BATCH=64 \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    HF_HOME=/tmp/hf \
+    XDG_CACHE_HOME=/tmp/.cache \
+    TOKENIZERS_PARALLELISM=false \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    AWS_LWA_PORT=8000 \
+    AWS_LWA_READINESS_CHECK_PATH=/health
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.recommend.main:app", "--host", "0.0.0.0", "--port", "8000"]
