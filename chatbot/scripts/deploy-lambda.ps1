@@ -77,7 +77,9 @@ try {
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cache)) { throw 'Không tạo được build/embed-cache.npz' }
         foreach ($k in 'CHATBOT_EMBED_CACHE', 'CHATBOT_EMBED_CACHE_WRITE', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_API_KEY') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
 
-        aws ecr get-login-password --region $Region | docker login --username AWS --password-stdin $registry
+        # Qua cmd: pipe của PowerShell 5.1 thêm ký tự lạ vào mật khẩu, ECR trả 400 Bad Request.
+        cmd /c "aws ecr get-login-password --region $Region | docker login --username AWS --password-stdin $registry"
+        if ($LASTEXITCODE -ne 0) { throw 'docker login ECR failed' }
         docker buildx build --platform linux/arm64 --provenance=false -f docker/lambda.Dockerfile -t $image --push .
         if ($LASTEXITCODE -ne 0) { throw 'docker build/push failed' }
     }
