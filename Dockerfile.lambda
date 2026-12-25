@@ -24,7 +24,7 @@ COPY app/__init__.py app/main.py app/model_loader.py app/predictor.py ./app/
 # Đóng gói sẵn model vào image để cold start không phải tải model qua mạng.
 COPY models/onnx/ /app/models/
 
-ENV AI_MODEL_PATH=/app/models/legacy_xception_ai_detector.onnx \
+ENV AI_MODEL_PATH=/app/models/xception41_ai_detector.onnx \
     AI_PREPROCESS_CONFIG_PATH=/app/models/preprocess_config.json \
     AI_THRESHOLD=0.85 \
     PYTHONUNBUFFERED=1 \

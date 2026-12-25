@@ -9,8 +9,8 @@ import httpx
 logger = logging.getLogger(__name__)
 
 DEFAULT_PREPROCESS_CONFIG: dict[str, Any] = {
-    "model_name": "legacy_xception",
-    "model_version": "legacy_xception_v1.0",
+    "model_name": "xception41",
+    "model_version": "xception41_v1.0",
     "input_size": 299,
     "resize_shorter_side": 341,
     "interpolation": "bicubic",
