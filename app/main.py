@@ -73,8 +73,8 @@ state: dict[str, Any] = {
 async def lifespan(_app: FastAPI):
     model_path = _resolve_default_path(
         "AI_MODEL_PATH",
-        "legacy_xception_ai_detector.onnx",
-        "/app/models/legacy_xception_ai_detector.onnx",
+        "xception41_ai_detector.onnx",
+        "/app/models/xception41_ai_detector.onnx",
     )
     config_path = _resolve_default_path(
         "AI_PREPROCESS_CONFIG_PATH",
@@ -133,7 +133,7 @@ def _run_inference(image_bytes: bytes) -> dict[str, Any]:
         "fakeProbability": round(fake_prob, 6),
         "threshold": threshold,
         "label": "Fake(AI)" if is_ai else "Real",
-        "modelVersion": state["config"].get("model_version", "legacy_xception_v1.0"),
+        "modelVersion": state["config"].get("model_version", "xception41_v1.0"),
     }
 
 
@@ -145,7 +145,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "modelLoaded": True,
-        "modelVersion": state["config"].get("model_version", "legacy_xception_v1.0"),
+        "modelVersion": state["config"].get("model_version", "xception41_v1.0"),
         "threshold": state["threshold"],
     }
 

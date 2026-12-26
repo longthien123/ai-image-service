@@ -12,7 +12,7 @@ COPY app ./app
 
 RUN mkdir -p /app/models
 
-ENV AI_MODEL_PATH=/app/models/legacy_xception_ai_detector.onnx \
+ENV AI_MODEL_PATH=/app/models/xception41_ai_detector.onnx \
     AI_PREPROCESS_CONFIG_PATH=/app/models/preprocess_config.json \
     AI_THRESHOLD=0.85
 

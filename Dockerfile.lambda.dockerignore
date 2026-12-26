@@ -1,0 +1,10 @@
+# Chỉ áp dụng cho Dockerfile.lambda: chỉ gửi những gì image AI Image Check cần.
+*
+!requirements.txt
+!app/__init__.py
+!app/main.py
+!app/model_loader.py
+!app/predictor.py
+!models/onnx/
+**/__pycache__
+**/.env

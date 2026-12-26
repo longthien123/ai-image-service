@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatbot – trang thử</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+  h1 { font-size: 1.25rem; }
+  #log { display: flex; flex-direction: column; gap: .75rem; margin: 1rem 0; }
+  .msg { padding: .75rem 1rem; border-radius: 10px; line-height: 1.5; white-space: pre-wrap; }
+  .user { background: #eef2ff; align-self: flex-end; max-width: 80%; }
+  .bot { background: #f6f8fa; border: 1px solid #d0d7de; }
+  .meta { font-size: .75rem; color: #57606a; margin-top: .5rem; }
+  .cite { font-size: .8rem; color: #0550ae; margin-top: .25rem; }
+  .disc { font-size: .8rem; color: #9a6700; margin-top: .5rem; }
+  form { display: flex; gap: .5rem; }
+  input { flex: 1; padding: .6rem; font-size: 1rem; border: 1px solid #d0d7de; border-radius: 8px; }
+  button { padding: .6rem 1rem; font-size: 1rem; border: 0; border-radius: 8px; background: #1f6feb; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Trang thử chatbot</h1>
+<p>Trang này chỉ để kiểm thử API <code>POST /v1/chat</code>. Giao diện thật nằm ở website của bạn.</p>
+<div id="log"></div>
+<form id="f"><input id="q" autocomplete="off" placeholder="Nhập câu hỏi…" required><button>Gửi</button></form>
+<script>
+const log = document.getElementById("log");
+const session = crypto.randomUUID();
+function add(cls, text) { const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text; log.appendChild(d); return d; }
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = document.getElementById("q"); const text = q.value.trim(); if (!text) return;
+  add("user", text); q.value = "";
+  const box = add("bot", "…");
+  try {
+    const r = await fetch("/v1/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, session_id: session }) });
+    const data = await r.json();
+    box.textContent = data.answer || data.reason || "(không có nội dung)";
+    for (const c of data.citations || []) { const s = document.createElement("div"); s.className = "cite"; s.textContent = "Nguồn: " + [c.title, c.section].filter(Boolean).join(" › "); box.appendChild(s); }
+    for (const ref of data.legal_references || []) { const s = document.createElement("div"); s.className = "cite"; s.textContent = "Tham chiếu (chưa đối chiếu): " + ref.document + (ref.article ? ", " + ref.article : ""); box.appendChild(s); }
+    if (data.disclaimer) { const s = document.createElement("div"); s.className = "disc"; s.textContent = data.disclaimer; box.appendChild(s); }
+    const m = document.createElement("div"); m.className = "meta"; m.textContent = `${data.status} · ${data.route || "-"} · ${data.latency_ms ?? "?"} ms${data.cache ? " · cache " + data.cache : ""}`; box.appendChild(m);
+  } catch (err) { box.textContent = "Lỗi kết nối: " + err; }
+});
+</script>
+</body>
+</html>

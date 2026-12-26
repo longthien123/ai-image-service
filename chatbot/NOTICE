@@ -1,0 +1,11 @@
+chatbot-kit
+
+Parts of packages/chatbot-core (guardrails, grounding, retrieval, semantic
+cache, rate limiter, observability) are adapted from the techx_ai_common
+package of the TechX Corp Platform, itself derived from the OpenTelemetry
+Demo. Copyright The OpenTelemetry Authors. Licensed under the Apache
+License, Version 2.0.
+
+Models downloaded at build time keep their own licenses:
+- intfloat/multilingual-e5-small (MIT)
+- protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)

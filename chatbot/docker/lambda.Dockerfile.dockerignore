@@ -1,0 +1,11 @@
+# Chỉ áp dụng cho docker/lambda.Dockerfile: chỉ gửi những gì image Lambda cần.
+*
+!requirements/lambda.txt
+!packages/chatbot-core/
+!service/
+!models/multilingual-e5-small/onnx/
+!auctionhub/
+!build/embed-cache.npz
+**/__pycache__
+**/*.egg-info
+**/.env

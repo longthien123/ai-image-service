@@ -1,0 +1,74 @@
+# Cấu hình chatbot cho AuctionHub (website đấu giá trực tuyến).
+# Giá trị ${VAR} / ${VAR:-mặc định} lấy từ biến môi trường (file chatbot/.env hoặc terminal).
+# Tài liệu (điều khoản, hướng dẫn sử dụng, quy chế đấu giá...) đặt trong auctionhub/docs/.
+
+project:
+  id: auctionhub
+  assistant_name: Trợ lý AuctionHub
+  organization: AuctionHub
+  doc_topics: >-
+    đăng ký và đăng nhập tài khoản, xác minh email, quên mật khẩu, ví và nạp tiền, đặt cọc,
+    đăng ký tham gia phiên đấu giá, đặt giá, kết quả đấu giá, thanh toán đơn hàng, giao nhận,
+    khiếu nại và tranh chấp, trở thành người bán, đăng sản phẩm, quy chế đấu giá,
+    điều khoản sử dụng, chính sách hoàn tiền, trách nhiệm pháp lý của AuctionHub
+  doc_keywords:
+    [auctionhub, đấu giá, phiên đấu giá, đặt giá, đặt cọc, ví, nạp tiền, tài khoản, đăng nhập,
+     đăng ký, mật khẩu, người bán, khiếu nại, hoàn tiền, thanh toán, điều khoản sử dụng, quy chế]
+  legal_disclaimer: >-
+    Thông tin pháp luật chỉ mang tính tham khảo, chưa được đối chiếu với văn bản gốc
+    và không thay thế tư vấn của luật sư.
+
+llm:
+  provider: viettel
+  base_url: ${LLM_BASE_URL}
+  model: ${LLM_MODEL}
+  api_key: ${LLM_API_KEY}
+  timeout_seconds: ${LLM_TIMEOUT_SECONDS:-30}
+  max_tokens: 1024
+  temperature: 0
+  json_mode: ${LLM_JSON_MODE:-true}   # false nếu endpoint Viettel không hỗ trợ response_format
+  # Nếu Viettel không dùng "Authorization: Bearer <key>":
+  # auth_header: X-API-Key
+  # auth_prefix: ""
+  # pricing: { input_per_million: 0, output_per_million: 0, currency: VND }
+
+embedding:
+  provider: ${EMBEDDING_PROVIDER:-e5-onnx}         # e5-onnx | api | hashing (chỉ để test)
+  model_dir: ${MODELS_DIR:-/models}/multilingual-e5-small
+  onnx_file: ${EMBEDDING_ONNX_FILE:-model_qint8_avx512_vnni.onnx}
+  dim: 384
+
+guardrails:
+  injection_model_dir: ${MODELS_DIR:-/models}/deberta-v3-base-prompt-injection-v2
+  injection_threshold: 0.5
+  require_model: ${GUARDRAIL_REQUIRE_MODEL:-false}
+  max_input_chars: 2000
+
+retrieval: { top_k: 5, dense_candidates: 30, chunk_max_chars: 1200, chunk_overlap: 150 }
+grounding: { mode: hybrid, semantic_threshold: 0.88, overlap_threshold: 0.6 }
+router:    { use_llm: true, docs_threshold: 0.88, docs_floor: 0.85 }
+
+store:
+  backend: ${STORE_BACKEND:-memory}                # memory | pgvector
+  dsn: ${DATABASE_URL:-}
+  table: auctionhub_chunks
+
+cache:
+  backend: ${CACHE_BACKEND:-memory}                # none | memory | valkey
+  url: ${VALKEY_URL:-redis://localhost:6379/0}
+  ttl_docs_seconds: 3600
+  ttl_legal_seconds: 600
+  # Đo trên e5-small: "Nạp tiền tối thiểu…" và "Rút tiền tối thiểu…" cách nhau 0,083; "đăng ký" và "xóa" tài khoản 0,065.
+  # 0,08 làm trả nhầm câu trả lời, nên chỉ dùng lại cache cho câu gần như trùng chữ.
+  max_distance: 0.03
+  user_scoped: false
+  hmac_secret: ${CACHE_HMAC_SECRET:-change-me}
+
+ratelimit:
+  backend: ${RATELIMIT_BACKEND:-memory}            # memory | valkey | none
+  per_minute: 10
+  cooldown_seconds: 2
+
+documents:
+  dir: ${CHATBOT_DOCS_DIR:-./docs}
+  auto_ingest: true

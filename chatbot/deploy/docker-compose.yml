@@ -1,0 +1,77 @@
+# Local stack: chatbot + Valkey (cache, rate limit, vector search) + Postgres/pgvector (document chunks).
+#
+#   copy .env.example .env      (fill LLM_BASE_URL, LLM_MODEL, LLM_API_KEY)
+#   docker build -f docker/base.Dockerfile -t chatbot-base:0.1.0 .     (once; heavy layer + models)
+#   docker compose -f deploy/docker-compose.yml --env-file .env up --build
+#   open http://localhost:8002
+
+name: auctionhub-chatbot
+
+services:
+  chatbot:
+    image: chatbot:dev
+    build:
+      context: ..
+      dockerfile: docker/app.Dockerfile
+      args:
+        BASE_IMAGE: chatbot-base:0.1.0
+        PROJECT_DIR: ${PROJECT_DIR:-auctionhub}
+    depends_on:
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8002:8000"
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_MODEL: ${LLM_MODEL}
+      LLM_API_KEY: ${LLM_API_KEY}
+      LLM_JSON_MODE: ${LLM_JSON_MODE:-true}
+      STORE_BACKEND: pgvector
+      DATABASE_URL: postgresql://chatbot:${POSTGRES_PASSWORD:-chatbot}@postgres:5432/chatbot
+      CACHE_BACKEND: valkey
+      RATELIMIT_BACKEND: valkey
+      VALKEY_URL: redis://valkey:6379/0
+      CACHE_HMAC_SECRET: ${CACHE_HMAC_SECRET:-change-me}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      TRUST_USER_ID_HEADER: ${TRUST_USER_ID_HEADER:-true}
+      AI_TELEMETRY_HMAC_SECRET: ${AI_TELEMETRY_HMAC_SECRET:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    restart: unless-stopped
+
+  valkey:
+    # valkey-bundle ships the valkey-search module (FT.* vector commands) used by the answer cache.
+    image: valkey/valkey-bundle:9.0.4-alpine
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: chatbot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chatbot}
+      POSTGRES_DB: chatbot
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatbot -d chatbot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  valkey-data:
+  pg-data:
